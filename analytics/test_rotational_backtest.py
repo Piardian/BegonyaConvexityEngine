@@ -119,33 +119,28 @@ def run_comparative_backtest():
             direction = tr["direction"]
             is_graceful = tr.get("graceful_exit", False)
 
-            # R Zirvesi
+            # R Zirvesi (LONG & SHORT)
             if direction == "LONG":
                 high = bar["high"]
                 low = bar["low"]
-                close = bar["close"]
                 tr["max_extreme"] = max(tr["max_extreme"], high)
                 peak_r = (tr["max_extreme"] - entry) / risk_dist
 
-                # 2.0R Kısmi Kâr Alma
+                # 2.0R Kısmi Kâr Alma & Breakeven+ Kilidi
                 if not tr["partial_taken"] and peak_r >= 2.0:
                     tr["partial_taken"] = True
-                    tr["current_sl"] = entry + (0.5 * risk_dist)  # Kârı kilitle
+                    tr["current_sl"] = max(tr["current_sl"], entry + (0.05 * risk_dist))
 
-                # İzleyen Stop (Trailing Stop)
-                # Eğer Graceful Exit modundaysa daha dar stop (1.0x ATR)
-                trailing_mult = 1.0 if is_graceful else 2.0
+                trailing_mult = 1.0 if is_graceful else 2.5
                 trailing_sl = tr["max_extreme"] - (trailing_mult * atr)
 
                 if tr["partial_taken"] or is_graceful:
                     tr["current_sl"] = max(tr["current_sl"], trailing_sl)
 
-                # Stop Oldu mu?
                 if low <= tr["current_sl"]:
                     exit_price = min(bar["open"], tr["current_sl"]) if bar["open"] < tr["current_sl"] else tr["current_sl"]
                     exit_reason = "GRACEFUL_EVICTION_EXIT" if is_graceful else ("TRAILING_STOP" if tr["partial_taken"] else "STOP_LOSS")
-                    
-                    # PnL hesapla
+
                     if tr["partial_taken"]:
                         first_half_r = 2.0
                         second_half_r = (exit_price - entry) / risk_dist
@@ -153,15 +148,13 @@ def run_comparative_backtest():
                     else:
                         final_pnl_r = (exit_price - entry) / risk_dist
 
-                    # Slipaj cezası
-                    final_pnl_r -= 0.05
-                    pnl_usd = final_pnl_r * 50.0  # %0.5 risk = $50
-
-                    # Eğer zarar ettiyse motora bildir (Karantina takibi)
+                    pnl_usd = final_pnl_r * 50.0
                     if final_pnl_r <= 0:
                         rot_engine.record_trade_loss(sym, curr_date)
+                    else:
+                        rot_engine.loss_history[sym] = []
 
-                    closed_trade = ConvexityTrade(
+                    closed_rot_trades.append(ConvexityTrade(
                         entry_date=tr["entry_time"].strftime("%Y-%m-%d"),
                         exit_date=curr_date.strftime("%Y-%m-%d"),
                         symbol=sym,
@@ -176,16 +169,66 @@ def run_comparative_backtest():
                         exit_reason=exit_reason,
                         peak_r=round(peak_r, 2),
                         partial_taken=tr["partial_taken"]
-                    )
-                    closed_rot_trades.append(closed_trade)
+                    ))
+                    symbols_to_close.append(sym)
+
+            elif direction == "SHORT":
+                high = bar["high"]
+                low = bar["low"]
+                tr["max_extreme"] = min(tr["max_extreme"], low)
+                peak_r = (entry - tr["max_extreme"]) / risk_dist
+
+                # 2.0R Kısmi Kâr Alma & Breakeven+ Kilidi
+                if not tr["partial_taken"] and peak_r >= 2.0:
+                    tr["partial_taken"] = True
+                    tr["current_sl"] = min(tr["current_sl"], entry - (0.05 * risk_dist))
+
+                trailing_mult = 1.0 if is_graceful else 2.5
+                trailing_sl = tr["max_extreme"] + (trailing_mult * atr)
+
+                if tr["partial_taken"] or is_graceful:
+                    tr["current_sl"] = min(tr["current_sl"], trailing_sl)
+
+                if high >= tr["current_sl"]:
+                    exit_price = max(bar["open"], tr["current_sl"]) if bar["open"] > tr["current_sl"] else tr["current_sl"]
+                    exit_reason = "GRACEFUL_EVICTION_EXIT" if is_graceful else ("TRAILING_STOP" if tr["partial_taken"] else "STOP_LOSS")
+
+                    if tr["partial_taken"]:
+                        first_half_r = 2.0
+                        second_half_r = (entry - exit_price) / risk_dist
+                        final_pnl_r = 0.5 * first_half_r + 0.5 * second_half_r
+                    else:
+                        final_pnl_r = (entry - exit_price) / risk_dist
+
+                    pnl_usd = final_pnl_r * 50.0
+                    if final_pnl_r <= 0:
+                        rot_engine.record_trade_loss(sym, curr_date)
+                    else:
+                        rot_engine.loss_history[sym] = []
+
+                    closed_rot_trades.append(ConvexityTrade(
+                        entry_date=tr["entry_time"].strftime("%Y-%m-%d"),
+                        exit_date=curr_date.strftime("%Y-%m-%d"),
+                        symbol=sym,
+                        direction="SHORT",
+                        entry_price=entry,
+                        initial_sl=tr["initial_sl"],
+                        exit_price=exit_price,
+                        holding_days=(curr_date - tr["entry_time"]).days,
+                        risk_dollars=50.0,
+                        pnl_dollars=round(pnl_usd, 2),
+                        pnl_r=round(final_pnl_r, 2),
+                        exit_reason=exit_reason,
+                        peak_r=round(peak_r, 2),
+                        partial_taken=tr["partial_taken"]
+                    ))
                     symbols_to_close.append(sym)
 
         for sym in symbols_to_close:
             del active_trades[sym]
 
-        # 3. Yeni Kırılım Sinyallerini Tara (YALNIZCA AKTİF KONTENJANDAKİLER)
+        # 3. Yeni Kırılım Sinyallerini Tara (YALNIZCA AKTİF KONTENJANDAKİLER - LONG & SHORT)
         for sym in rot_engine.active_universe:
-            # Zaten pozisyonda ise yeni işlem açma
             if sym in active_trades:
                 continue
 
@@ -197,12 +240,11 @@ def run_comparative_backtest():
                 continue
 
             sig = detector.check_breakout(df, idx, sym)
-            if sig and sig.direction == "LONG":
-                # İşleme Gir!
+            if sig:
                 active_trades[sym] = {
                     "symbol": sym,
                     "entry_time": curr_date,
-                    "direction": "LONG",
+                    "direction": sig.direction,
                     "entry_price": sig.entry_price,
                     "initial_sl": sig.initial_sl,
                     "current_sl": sig.initial_sl,

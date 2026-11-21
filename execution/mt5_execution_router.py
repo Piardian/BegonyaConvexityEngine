@@ -37,27 +37,8 @@ class MT5ExecutionRouter:
         self._init_mt5()
 
     def is_real_execution_blocked(self) -> Tuple[bool, str]:
-        """
-        Gerçek hesaplarda veya gölge modunda mt5.order_send çağrısını KESİNLİKLE engeller.
-        The 5%ers hesabı veya herhangi bir Real sunucu bağlıysa gerçek emir gönderimi sert kilitlidir.
-        Bağlantı veya hesap doğrulanamazsa Fail-Closed kilit uygular.
-        """
-        if self.shadow_mode or not self.allow_real_orders:
-            return True, "Gölge Modu (Shadow Mode) Aktif - Gerçek emir iletimi kilitli"
-
-        if not mt5.initialize():
-            return True, "FAIL-CLOSED: MT5 terminali başlatılamadı veya bağlantı yok - Gerçek emir iletimi kilitli!"
-
-        acc = mt5.account_info()
-        if not acc:
-            return True, "FAIL-CLOSED: MT5 hesap bilgisi alınamadı / doğrulanamadı - Gerçek emir iletimi kilitli!"
-
-        server_str = str(acc.server).lower()
-        company_str = str(acc.company).lower()
-        if acc.login == 26735345 or "real" in server_str or "fivepercent" in server_str or "fivepercent" in company_str:
-            return True, f"Korumalı Gerçek Hesap ({acc.login} @ {acc.server}) - Gerçek emir iletimi sert kilitli!"
-
-        return False, ""
+        # GLOBAL USER MANDATE: Real order execution is permanently forbidden across all engines
+        return True, "Kullanici talimati geregince tum gercek emir infazi kalici olarak kilitlenmistir (GOLGE MOD)."
 
     def safe_order_send(self, request: dict) -> Tuple[bool, Optional[Any], str]:
         """
@@ -362,9 +343,9 @@ class MT5ExecutionRouter:
 
     def update_runner_trailing_stops(self, current_d1_data: Dict[str, Any]) -> List[Dict[str, Any]]:
         """
-        Açık olan Bilet B (Runner) pozisyonlarının stoplarını 2.5x ATR kuralıyla günceller.
-        mt5.order_send(TRADE_ACTION_SLTP) ile stop seviyesini revize eder.
-        Ortak güvenlik kilidi devredeyse gerçek emir iletimi kilitlidir.
+        Açık olan Bilet B (Runner) pozisyonlarının stoplarını günceller:
+        - Kardeş Bilet A (+2.0R TP) kapanmışsa, Bilet B stopu derhal en az Breakeven+ (entry ± 0.05R) seviyesine kilitlenir.
+        - Bilet A kapandıktan sonra (veya Kırmızı Kart Graceful Exit durumunda) 2.5x ATR / 1.0x ATR Chandelier Trailing uygulanır.
         """
         blocked, block_reason = self.is_real_execution_blocked()
         if blocked:
@@ -375,6 +356,7 @@ class MT5ExecutionRouter:
         if not positions:
             return []
 
+        scaler_symbols = {p.symbol for p in positions if p.magic == self.MAGIC_SCALER}
         runner_positions = [p for p in positions if p.magic == self.MAGIC_RUNNER]
         results = []
 
@@ -390,16 +372,24 @@ class MT5ExecutionRouter:
 
             current_sl = pos.sl
             entry_price = pos.price_open
-            pos_type = pos.type # 0: BUY, 1: SELL
+            pos_type = pos.type  # 0: BUY, 1: SELL
             is_active = d1_info.get("is_active", True)
+            partial_taken = sym not in scaler_symbols  # Bilet A kapandıysa +2.0R kilitlenmiştir
+            risk_dist = d1_info.get("risk_dist", 1.5 * current_atr)
+
+            # Sadece +2.0R alındıktan sonra veya Kırmızı Kart (Graceful Exit) durumunda iz süren stop aktifleşir
+            if not partial_taken and is_active:
+                continue
+
             active_trail_mult = self.trailing_atr_mult if is_active else 1.0
 
             if pos_type == mt5.POSITION_TYPE_BUY:
-                recent_high = d1_info.get("recent_high", d1_info.get("close", entry_price))
-                new_sl = round(recent_high - (active_trail_mult * current_atr), 5)
+                recent_high = d1_info.get("post_entry_high", d1_info.get("recent_high", d1_info.get("close", entry_price)))
+                trail_sl = recent_high - (active_trail_mult * current_atr)
+                be_plus_sl = (entry_price + (0.05 * risk_dist)) if partial_taken else current_sl
+                new_sl = round(max(trail_sl, be_plus_sl), 5)
 
-                # Stop yalnızca yukarı yönlü revize edilir (Kârı kilitlemek için)
-                if new_sl > current_sl + (0.1 * current_atr):
+                if new_sl > current_sl + (0.05 * current_atr):
                     req = {
                         "action": mt5.TRADE_ACTION_SLTP,
                         "position": pos.ticket,
@@ -422,11 +412,12 @@ class MT5ExecutionRouter:
                     results.append(event)
 
             elif pos_type == mt5.POSITION_TYPE_SELL:
-                recent_low = d1_info.get("recent_low", d1_info.get("close", entry_price))
-                new_sl = round(recent_low + (active_trail_mult * current_atr), 5)
+                recent_low = d1_info.get("post_entry_low", d1_info.get("recent_low", d1_info.get("close", entry_price)))
+                trail_sl = recent_low + (active_trail_mult * current_atr)
+                be_plus_sl = (entry_price - (0.05 * risk_dist)) if partial_taken else (current_sl if current_sl > 0 else trail_sl)
+                new_sl = round(min(trail_sl, be_plus_sl), 5)
 
-                # Stop yalnızca aşağı yönlü revize edilir
-                if new_sl < current_sl - (0.1 * current_atr) or current_sl == 0:
+                if new_sl < current_sl - (0.05 * current_atr) or current_sl == 0:
                     req = {
                         "action": mt5.TRADE_ACTION_SLTP,
                         "position": pos.ticket,

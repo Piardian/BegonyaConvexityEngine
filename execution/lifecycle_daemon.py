@@ -1,3 +1,9 @@
+if __name__ == "__main__" and ("--daemon" in __import__("sys").argv):
+    import runpy as _singleton_runpy
+    from pathlib import Path as _SingletonPath
+    _singleton_guard = _singleton_runpy.run_path(str(_SingletonPath(__file__).with_name("deployment_singleton.py")))
+    _singleton_guard["acquire"](__file__)
+
 import os
 import sys
 import json
@@ -24,6 +30,7 @@ from data.market_loader import MarketLoader
 from engine.trend_detector import TrendDetector
 from engine.rotational_engine import RotationalSelectionEngine
 from execution.mt5_execution_router import MT5ExecutionRouter
+from execution.macro_gate_adapter import MacroGateAdapter
 from execution.telemetry_logger import TelemetryLogger
 from analytics.benchmark_collector import BenchmarkCollector
 
@@ -41,12 +48,11 @@ def load_config() -> dict:
 
 class TradeLifecycleManager:
     """
-    Bağımsız Matematiksel D1 Convexity Yaşam Döngüsü Yöneticisi:
-    1. Dinamik Rotasyon: 16 varlıkta 200 EMA, volatilite (%0.8 ATR) ve karantina filtreleriyle aktif evreni belirler.
-    2. Açık Pozisyon Denetimi: Magic 260902 (Runner) biletlerinin stopunu (Aktif: 2.0x ATR, Kırmızı Kart: 1.0x ATR) günceller.
-    3. Yeni Sinyal Taraması: Aktif listedeki varlıklarda Donchian 20 + 200 EMA breakout tespit eder (%100 Saf Matematiksel).
-    4. İki Bilet İnfazı: %2.0 Sabit Risk ile Bilet A (+2.0R TP) ve Bilet B (Trailing Runner).
-    5. Kapanış Takibi & Günlük Nöbet Raporu: Kapanan biletleri ve her gece 00:10 günlük tarama özetini Telegram'a bildirir.
+    Bağımsız Matematiksel D1 Convexity Yaşam Döngüsü Yöneticisi (v2 Kusursuzlaştırılmış):
+    1. Dinamik Rotasyon: Yön-bağımsız (200 EMA üstü Boğa RS, 200 EMA altı Ayı |RS|), volatilite ve karantina filtreleriyle aktif evreni belirler.
+    2. Açık Pozisyon & Breakeven+ Koruması: Bilet A (+2.0R TP) kapandığı an Bilet B'yi (Runner) Breakeven+ (entry ± 0.05R) seviyesine kilitler ve işlem sonrası zirveden 2.5x ATR iz süren stop uygular.
+    3. Yeni Sinyal Taraması: MT5 Spot CFD D1 mumlarında sahte iğne (Wick Fakeout) kalkanıyla Donchian 20 + 200 EMA kırılımlarını tespit eder.
+    4. Makro & Korelasyon Kalkanı: v2 Makro Motor ve Portföy Beta Kümelenme Kalkanı (Max 2 USD/JPY, Max 1 Kripto) denetiminden geçirir.
     """
 
     def __init__(self, shadow_mode: bool = True, dry_run: bool = False):
@@ -56,6 +62,7 @@ class TradeLifecycleManager:
         self.loader = MarketLoader()
         self.detector = TrendDetector(self.config)
         self.rot_engine = RotationalSelectionEngine(self.config)
+        self.macro_gate = MacroGateAdapter()
         self.benchmark_collector = BenchmarkCollector()
 
         # Sert Gerçek Hesap ve Gölge Modu Koruması:
@@ -73,7 +80,7 @@ class TradeLifecycleManager:
         self.state_dir.mkdir(parents=True, exist_ok=True)
         self.tickets_file = self.state_dir / "active_tickets.json"
 
-        # 16 Çoklu Küresel Varlık Evreni
+        # Temizlenmiş Küresel Varlık Evreni
         self.symbols = self.config.get("backtest", {}).get("symbols", [])
 
     def _load_tracked_tickets(self) -> dict:
@@ -92,8 +99,32 @@ class TradeLifecycleManager:
         except Exception as e:
             logger.error(f"Aktif bilet dosyası yazılamadı: {e}")
 
+    def _lock_sibling_runner_breakeven(self, tracked: dict, closed_sym: str, closed_generic_sym: str):
+        """Bilet A (+2.0R TP) kapandığında aynı semboldeki Bilet B (Runner) stopunu derhal Breakeven+ (entry ± 0.05R) seviyesine kilitler."""
+        for t_id, r_data in tracked.items():
+            if r_data.get("type") != "TICKET_B_RUNNER":
+                continue
+            if r_data.get("symbol") == closed_sym or r_data.get("generic_symbol") == closed_generic_sym:
+                entry = float(r_data.get("entry", 0.0))
+                initial_sl = float(r_data.get("initial_sl", r_data.get("sl", 0.0)))
+                curr_sl = float(r_data.get("sl", 0.0))
+                risk_dist = abs(entry - initial_sl)
+                direction = str(r_data.get("direction", "LONG")).upper()
+                r_data["partial_taken"] = True
+
+                if direction in ("LONG", "BUY"):
+                    be_sl = round(entry + (0.05 * risk_dist), 5)
+                    if be_sl > curr_sl:
+                        r_data["sl"] = be_sl
+                        logger.info(f"🔒 [BREAKEVEN+ KİLİDİ]: {closed_sym} Bilet A +2.0R TP oldu -> Bilet B (#{t_id}) SL Breakeven+ ({be_sl:.5f}) seviyesine çekildi!")
+                else:
+                    be_sl = round(entry - (0.05 * risk_dist), 5)
+                    if curr_sl == 0 or be_sl < curr_sl:
+                        r_data["sl"] = be_sl
+                        logger.info(f"🔒 [BREAKEVEN+ KİLİDİ]: {closed_sym} Bilet A +2.0R TP oldu -> Bilet B (#{t_id}) SL Breakeven+ ({be_sl:.5f}) seviyesine çekildi!")
+
     def check_and_notify_closures(self):
-        """Kapanan gerçek veya gölge biletleri tespit eder, net PnL hesaplar, karantina motoruna kaydeder ve Telegram'a bildirir."""
+        """Kapanan gerçek veya gölge biletleri tespit eder, Bilet A TP olduğunda Bilet B'yi Breakeven'a çeker ve Telegram'a bildirir."""
         if not mt5.initialize():
             return
 
@@ -104,6 +135,7 @@ class TradeLifecycleManager:
         open_positions = mt5.positions_get()
         open_tickets = {p.ticket for p in open_positions} if open_positions else set()
         closed_tickets = []
+        state_dirty = False
 
         for ticket_str, data in tracked.items():
             is_shadow = data.get("is_shadow", False)
@@ -128,6 +160,15 @@ class TradeLifecycleManager:
                 risk_usd = float(data.get("risk_usd", 10.0))
                 initial_sl = float(data.get("initial_sl", sl_price))
                 ticket_type = data.get("type", "TICKET_A_TP")
+
+                # İşlem açıldıktan sonraki en yüksek/düşük zirveyi (post-entry extreme) takip et
+                prev_ext = float(data.get("max_extreme", entry_price))
+                if direction in ("LONG", "BUY") and current_price > prev_ext:
+                    data["max_extreme"] = current_price
+                    state_dirty = True
+                elif direction in ("SHORT", "SELL") and (prev_ext <= 0 or current_price < prev_ext):
+                    data["max_extreme"] = current_price
+                    state_dirty = True
 
                 closed = False
                 reason = ""
@@ -183,6 +224,9 @@ class TradeLifecycleManager:
                         self.rot_engine.record_trade_loss(generic_sym, datetime.now())
                     else:
                         self.rot_engine.loss_history[generic_sym] = []
+                        if ticket_type == "TICKET_A_TP":
+                            self._lock_sibling_runner_breakeven(tracked, sym, generic_sym)
+                            state_dirty = True
 
                     event = {
                         "status": "CLOSED",
@@ -228,6 +272,9 @@ class TradeLifecycleManager:
                         self.rot_engine.record_trade_loss(generic_sym, datetime.now())
                     else:
                         self.rot_engine.loss_history[generic_sym] = []
+                        if data.get("type") == "TICKET_A_TP":
+                            self._lock_sibling_runner_breakeven(tracked, data.get("symbol", ""), generic_sym)
+                            state_dirty = True
 
                     event = {
                         "status": "CLOSED",
@@ -248,16 +295,26 @@ class TradeLifecycleManager:
                         logger.error(f"Benchmark kapanış kaydı hatası: {e}")
                     closed_tickets.append(ticket_str)
 
-        if closed_tickets:
+        if closed_tickets or state_dirty:
             for t in closed_tickets:
                 tracked.pop(t, None)
             self._save_tracked_tickets(tracked)
 
     def update_shadow_trailing_stops(self, current_d1_data: dict) -> list:
-        """Açık olan Gölge Bilet B (Runner) stoplarını ATR kuralıyla kârı koruyacak şekilde günceller."""
+        """
+        Açık olan Gölge Bilet B (Runner) stoplarını günceller:
+        - Kardeş Bilet A kapanmışsa (veya partial_taken=True ise) önce Breakeven+ (entry ± 0.05R) garantisi sağlar,
+          ardından işlem açıldıktan sonraki en yüksek/düşük zirveden (max_extreme) 2.5x ATR iz süren stop uygular.
+        - Varlık Kırmızı Kart yemişse (is_active=False) Graceful Exit gereği 1.0x ATR dar stop uygular.
+        """
         tracked = self._load_tracked_tickets()
         if not tracked:
             return []
+
+        scaler_symbols = {
+            d.get("symbol") for d in tracked.values()
+            if d.get("type") == "TICKET_A_TP"
+        }
 
         updates = []
         for t_str, data in tracked.items():
@@ -275,14 +332,30 @@ class TradeLifecycleManager:
                 continue
 
             current_sl = float(data.get("sl", 0.0))
+            entry_price = float(data.get("entry", 0.0))
+            initial_sl = float(data.get("initial_sl", current_sl))
+            risk_dist = abs(entry_price - initial_sl) if abs(entry_price - initial_sl) > 0 else (1.5 * current_atr)
             direction = data.get("direction", "LONG").upper()
             is_active = d1_info.get("is_active", True)
+            partial_taken = bool(data.get("partial_taken", False)) or (sym not in scaler_symbols)
+
+            # Sadece +2.0R alındıktan sonra veya Kırmızı Kart (Graceful Exit) durumunda trailing aktifleşir
+            if not partial_taken and is_active:
+                continue
+
             active_trail_mult = self.router.trailing_atr_mult if is_active else 1.0
 
             if direction in ("LONG", "BUY"):
-                recent_high = d1_info.get("recent_high", d1_info.get("close", data.get("entry", 0.0)))
-                new_sl = round(recent_high - (active_trail_mult * current_atr), 5)
-                if new_sl > current_sl + (0.1 * current_atr):
+                post_entry_high = max(
+                    float(data.get("max_extreme", entry_price)),
+                    float(d1_info.get("close", entry_price))
+                )
+                data["max_extreme"] = post_entry_high
+                trail_sl = post_entry_high - (active_trail_mult * current_atr)
+                be_plus_sl = (entry_price + (0.05 * risk_dist)) if partial_taken else current_sl
+                new_sl = round(max(trail_sl, be_plus_sl), 5)
+
+                if new_sl > current_sl + (0.05 * current_atr):
                     data["sl"] = new_sl
                     event = {
                         "action": "TRAILING_UPDATE",
@@ -292,14 +365,22 @@ class TradeLifecycleManager:
                         "new_sl": new_sl,
                         "status": "SUCCESS",
                         "is_shadow": True,
-                        "comment": "Gölge Runner 2.5x ATR Kâr Kilitleme"
+                        "comment": "Gölge Runner Breakeven+ & 2.5x ATR Kâr Kilitleme"
                     }
                     self.telemetry.log_execution(event)
                     updates.append(event)
             elif direction in ("SHORT", "SELL"):
-                recent_low = d1_info.get("recent_low", d1_info.get("close", data.get("entry", 0.0)))
-                new_sl = round(recent_low + (active_trail_mult * current_atr), 5)
-                if new_sl < current_sl - (0.1 * current_atr) or current_sl == 0:
+                prev_ext = float(data.get("max_extreme", entry_price))
+                post_entry_low = min(
+                    prev_ext if prev_ext > 0 else entry_price,
+                    float(d1_info.get("close", entry_price))
+                )
+                data["max_extreme"] = post_entry_low
+                trail_sl = post_entry_low + (active_trail_mult * current_atr)
+                be_plus_sl = (entry_price - (0.05 * risk_dist)) if partial_taken else (current_sl if current_sl > 0 else trail_sl)
+                new_sl = round(min(trail_sl, be_plus_sl), 5)
+
+                if new_sl < current_sl - (0.05 * current_atr) or current_sl == 0:
                     data["sl"] = new_sl
                     event = {
                         "action": "TRAILING_UPDATE",
@@ -309,7 +390,7 @@ class TradeLifecycleManager:
                         "new_sl": new_sl,
                         "status": "SUCCESS",
                         "is_shadow": True,
-                        "comment": "Gölge Runner 2.5x ATR Kâr Kilitleme"
+                        "comment": "Gölge Runner Breakeven+ & 2.5x ATR Kâr Kilitleme"
                     }
                     self.telemetry.log_execution(event)
                     updates.append(event)
@@ -332,28 +413,30 @@ class TradeLifecycleManager:
             ema200 = float(row.get("ema200", close))
             atr = float(row.get("atr14", 0.0))
             atr_pct = (atr / close) * 100.0 if close > 0 else 0.0
-            if close <= ema200:
-                reasons.append((sym, f"200 EMA Altı ({close:.4f} | EMA: {ema200:.4f})"))
+            if sym in self.rot_engine.quarantine_list:
+                reasons.append((sym, "30 Günlük Karantina (Peş Peşe 2 Stop)"))
             elif atr_pct < self.rot_engine.min_atr_pct:
-                reasons.append((sym, f"Volatilite Sıkışması (ATR %{atr_pct:.2f} / Min %{self.rot_engine.min_atr_pct})"))
+                reasons.append((sym, f"Volatilite Sıkışması (ATR %{atr_pct:.2f} &lt; Min %{self.rot_engine.min_atr_pct})"))
+            elif self.rot_engine.require_above_ema200 and close <= ema200:
+                reasons.append((sym, f"200 EMA Altı ({close:.4f} | EMA: {ema200:.4f})"))
             else:
-                reasons.append((sym, "30 Günlük Karantina"))
+                reasons.append((sym, f"Göreceli Güç (RS) Sıralaması Dışı (Top-{self.rot_engine.max_active_universe} Filtresi)"))
         return reasons
 
     def execute_daily_cycle(self):
         print("\n" + "═" * 90)
-        print(" 🤖 MATEMATİKSEL BOT (BAĞIMSIZ D1 YAŞAM DÖNGÜSÜ) BAŞLADI 🤖 ")
+        print(" 🤖 MATEMATİKSEL BOT v2 (D1 CONVEXITY YAŞAM DÖNGÜSÜ) BAŞLADI 🤖 ")
         mode_str = "👻 GÖLGE İŞLEM TAKİBİ / SHADOW (0 Gerçek Risk)" if self.shadow_mode else ("🟡 SİMÜLASYON / DRY-RUN" if self.dry_run else "🔴 CANLI İNFAZ / MT5 LIVE")
-        print(f"    Zaman: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Mod: {mode_str} | Saf Matematiksel")
+        print(f"    Zaman: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Mod: {mode_str} | v2 Kusursuzlaştırılmış")
         print("═" * 90)
 
         # 0. Kapanan bilet denetimi
         self.check_and_notify_closures()
 
-        # Güncel D1 verilerini çek
+        # Güncel D1 verilerini çek (Önce doğrudan MT5 Spot CFD, kapalıysa yfinance fallback)
         d1_market_cache = {}
         for sym in self.symbols:
-            df = self.loader.load_symbol_data(sym, period="1y")
+            df = self.loader.load_symbol_data(sym, period="1y", prefer_mt5=True)
             valid, reason = self.loader.validate_symbol_data(df, min_bars=50)
             if not valid:
                 logger.warning(f"⚠️ [{sym}] {reason} - D1 yaşam döngüsünde güvenle atlandı.")
@@ -377,14 +460,16 @@ class TradeLifecycleManager:
                 d1_market_cache[broker_sym] = data_dict
 
         # =========================================================================
-        # 1. AŞAMA: DİNAMİK ROTASYON VE AKTİF LİSTE BELİRLEME
+        # 1. AŞAMA: DİNAMİK ROTASYON VE AKTİF LİSTE BELİRLEME (LONG & SHORT RS)
         # =========================================================================
-        print("\n[ADIM 1] 16 Varlıkta Dinamik Rotasyon & Kırmızı Kart Taraması...")
+        print(f"\n[ADIM 1] {len(self.symbols)} Varlıkta Yön-Bağımsız Dinamik Rotasyon & Kırmızı Kart Taraması...")
         now = datetime.now()
+        tracked_now = self._load_tracked_tickets()
+        open_generic_syms = {t.get("generic_symbol", "") for t in tracked_now.values() if t.get("generic_symbol")}
         active_symbols, audit_events = self.rot_engine.evaluate_and_rebalance(
             current_date=now,
             symbol_data_map={s: d1_market_cache[s]["df"] for s in self.symbols if s in d1_market_cache},
-            open_positions=set(self._load_tracked_tickets().keys())
+            open_positions=open_generic_syms
         )
         for sym in self.symbols:
             if sym in d1_market_cache:
@@ -402,9 +487,9 @@ class TradeLifecycleManager:
                 print(f"      • {s_name:<8}: {r_txt}")
 
         # =========================================================================
-        # 2. AŞAMA: AÇIK POZİSYON DENETİMİ (TRAILING STOP & GRACEFUL EXIT)
+        # 2. AŞAMA: AÇIK POZİSYON DENETİMİ (BREAKEVEN+ & TRAILING STOP)
         # =========================================================================
-        print("\n[ADIM 2] Açık Runner Biletleri Denetleniyor (Aktif: 2.0x ATR | Kırmızı Kart: 1.0x ATR)...")
+        print("\n[ADIM 2] Açık Runner Biletleri Denetleniyor (Breakeven+ Kilidi | Aktif: 2.5x ATR | Kırmızı Kart: 1.0x ATR)...")
         if self.shadow_mode:
             trail_updates = self.update_shadow_trailing_stops(d1_market_cache)
             if trail_updates:
@@ -421,21 +506,20 @@ class TradeLifecycleManager:
             print("   ℹ️ [Dry-Run] Açık pozisyon stop kontrolü simüle edildi.")
 
         # =========================================================================
-        # 3. AŞAMA: YENİ SİNYAL TARAMASI VE İKİ BİLET İNFAZI (%100 SAF MATEMATİKSEL)
+        # 3. AŞAMA: YENİ SİNYAL TARAMASI, MAKRO/BETA KALKANI VE İKİ BİLET İNFAZI
         # =========================================================================
-        print("\n[ADIM 3] Aktif Varlıklarda D1 Donchian 20 + 200 EMA Kırılımları Taranıyor...")
+        print("\n[ADIM 3] Aktif Varlıklarda D1 Donchian 20 + 200 EMA Kırılımları Taranıyor (İğne Fakeout Kalkanı Aktif)...")
         executed_signals = []
         radar_list = []
         tracked_tickets = self._load_tracked_tickets()
 
-        # MT5 Hesap Bakiyesini Al ve %2.0 Sabit Risk Hesapla
         acc = mt5.account_info() if mt5.initialize() else None
         balance = acc.balance if acc else self.config.get("backtest", {}).get("initial_capital", 10000.0)
         risk_pct = self.config.get("execution", {}).get("risk_per_trade_pct", 0.5) / 100.0
         max_heat_pct = self.config.get("execution", {}).get("max_portfolio_heat_pct", 3.0) / 100.0
         max_heat_usd = round(balance * max_heat_pct, 2)
         max_concurrent_pos = self.config.get("execution", {}).get("max_concurrent_open_positions", 4)
-        target_risk_usd = round(balance * risk_pct, 2)
+        base_target_risk_usd = round(balance * risk_pct, 2)
 
         for sym in self.symbols:
             if sym not in d1_market_cache or sym not in active_symbols:
@@ -443,7 +527,8 @@ class TradeLifecycleManager:
 
             df = d1_market_cache[sym]["df"]
             latest_idx = len(df) - 1
-            sig = self.detector.check_breakout(df, latest_idx, sym)
+            # Gece 00:10 D1 kapanış taramasında require_close_confirmation=True ile sahte iğneler (wick fakeout) elenir!
+            sig = self.detector.check_breakout(df, latest_idx, sym, require_close_confirmation=True)
 
             if sig:
                 broker_sym = d1_market_cache[sym].get("broker_sym")
@@ -462,10 +547,32 @@ class TradeLifecycleManager:
                     print(f"   ⚠️ [STATE LOCK]: Bu sembolde zaten açık pozisyon/gölge bilet var. Çift işlem kilitlendi!")
                     continue
 
+                # Makro Rejim & Portföy Beta Kümelenme Kalkanı (Max 2 USD/JPY, Max 1 Kripto, Event Freeze, Ters Makro Veto)
+                active_pos_list = []
+                seen_syms = set()
+                for t_val in tracked_tickets.values():
+                    g_sym = t_val.get("generic_symbol") or t_val.get("symbol")
+                    if g_sym and g_sym not in seen_syms:
+                        seen_syms.add(g_sym)
+                        active_pos_list.append({"symbol": g_sym, "direction": t_val.get("direction", "LONG")})
+
+                gate_eval = self.macro_gate.evaluate_candidate(
+                    symbol=sym,
+                    trade_direction=sig.direction,
+                    active_positions=active_pos_list,
+                    allow_neutral=True
+                )
+                print(f"   🏛️ [MAKRO & BETA KALKANI]: {gate_eval.status_message}")
+                if not gate_eval.allowed:
+                    print(f"   🛑 [MAKRO/BETA VETO]: {sym} {sig.direction} işlemi koruma kalkanı tarafından engellendi!")
+                    continue
+
+                target_risk_usd = round(base_target_risk_usd * gate_eval.risk_multiplier, 2)
+
                 # Portföy Isı Tavanı ve Eşzamanlı Pozisyon Sınırı (Portfolio Heat Cap)
                 current_heat_usd = sum(
                     float(t.get("risk_usd", 0.0)) for t in tracked_tickets.values()
-                    if t.get("sl") != t.get("entry")
+                    if not t.get("partial_taken", False) and t.get("sl") != t.get("entry")
                 )
                 open_symbol_count = len(set(t.get("generic_symbol") for t in tracked_tickets.values() if t.get("generic_symbol")))
 
@@ -477,8 +584,8 @@ class TradeLifecycleManager:
                     print(f"   ⚠️ [PORTFOLIO HEAT CAP]: Açık risk (${current_heat_usd:.2f} + ${target_risk_usd:.2f}) tavanı (${max_heat_usd:.2f} / %{max_heat_pct*100:.1f}) aşıyor. Yeni işlem engellendi!")
                     continue
 
-                mode_exec_str = "GÖLGE İNFAZ" if self.shadow_mode else "SAF MATEMATİKSEL İNFAZ"
-                print(f"   ✅ [{mode_exec_str}]: Bakiye: ${balance:,.2f} | Sabit Risk: %{risk_pct*100:.1f} (${target_risk_usd:,.2f})")
+                mode_exec_str = "GÖLGE İNFAZ" if self.shadow_mode else "CANLI İNFAZ"
+                print(f"   ✅ [{mode_exec_str}]: Bakiye: ${balance:,.2f} | Baz Risk: %{risk_pct*100:.1f} | Çarpan: {gate_eval.risk_multiplier:.2f}x (${target_risk_usd:,.2f})")
                 executed_signals.append(sig)
 
                 if self.shadow_mode or not self.dry_run:
@@ -491,6 +598,7 @@ class TradeLifecycleManager:
                         continue
 
                     is_virtual = res.get("is_shadow", self.shadow_mode)
+                    fill_entry = float(res.get("avg_fill_price", sig.entry_price))
                     if res.get("ticket_a"):
                         tracked_tickets[str(res["ticket_a"])] = {
                             "symbol": broker_sym or sym,
@@ -498,11 +606,13 @@ class TradeLifecycleManager:
                             "type": "TICKET_A_TP",
                             "direction": sig.direction,
                             "risk_usd": target_risk_usd / 2.0,
-                            "entry": float(res.get("avg_fill_price", sig.entry_price)),
+                            "entry": fill_entry,
                             "sl": float(res.get("sl", sig.initial_sl)),
-                            "initial_sl": float(sig.initial_sl),
+                            "initial_sl": float(res.get("sl", sig.initial_sl)),
                             "tp": float(res.get("tp_a", 0.0)),
                             "lot": float(res.get("lot_a", 0.01)),
+                            "max_extreme": fill_entry,
+                            "partial_taken": False,
                             "is_shadow": is_virtual,
                             "open_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                         }
@@ -513,11 +623,13 @@ class TradeLifecycleManager:
                             "type": "TICKET_B_RUNNER",
                             "direction": sig.direction,
                             "risk_usd": target_risk_usd / 2.0,
-                            "entry": float(res.get("avg_fill_price", sig.entry_price)),
+                            "entry": fill_entry,
                             "sl": float(res.get("sl", sig.initial_sl)),
-                            "initial_sl": float(sig.initial_sl),
+                            "initial_sl": float(res.get("sl", sig.initial_sl)),
                             "tp": 0.0,
                             "lot": float(res.get("lot_b", 0.01)),
+                            "max_extreme": fill_entry,
+                            "partial_taken": False,
                             "is_shadow": is_virtual,
                             "open_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                         }
@@ -533,13 +645,20 @@ class TradeLifecycleManager:
                         continue
                     print(f"   ➔ [Dry-Run Planı]: Toplam {lot} Lot ➔ Bilet A: {lot_a} Lot (+2.0R TP) │ Bilet B: {lot_b} Lot (Runner)")
             else:
-                # Kırılıma yakın olanları radara ekle (%1.5 mesafe)
+                # Kırılıma yakın olanları radara ekle (Hem Long hem Short yönlü %1.5 mesafe)
                 row = df.iloc[-1]
                 close_p = float(row["close"])
+                ema200_p = float(row.get("ema200", close_p))
                 high_20 = float(row["donchian_high_20"])
-                dist_pct = ((high_20 - close_p) / close_p) * 100.0 if close_p > 0 else 99.0
-                if 0 < dist_pct <= 1.5:
-                    radar_list.append(f"{sym} (%{dist_pct:.1f})")
+                low_20 = float(row["donchian_low_20"])
+                if close_p >= ema200_p and close_p > 0:
+                    dist_pct = ((high_20 - close_p) / close_p) * 100.0
+                    if 0 < dist_pct <= 1.5:
+                        radar_list.append(f"{sym} LONG (%{dist_pct:.1f})")
+                elif close_p < ema200_p and close_p > 0:
+                    dist_pct = ((close_p - low_20) / close_p) * 100.0
+                    if 0 < dist_pct <= 1.5:
+                        radar_list.append(f"{sym} SHORT (%{dist_pct:.1f})")
 
         if not executed_signals:
             print("   ℹ️ Bugün için yeni kırılım bulunamadı. Mevcut trendler devam ediyor.")
@@ -569,7 +688,7 @@ class TradeLifecycleManager:
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                 f"⚡ <b>Mod:</b> {mode_badge}\n"
                 f"🛡️ <b>Hesap Güvenliği:</b> The 5%ers Gerçek Hesap Koruması AKTİF (Sıfır Gerçek Risk)\n"
-                f"💰 <b>MT5 Bakiye:</b> ${balance:,.2f} │ <b>Sanal Risk:</b> %{risk_pct*100:.1f} (${target_risk_usd:,.2f}/1R)\n"
+                f"💰 <b>MT5 Bakiye:</b> ${balance:,.2f} │ <b>Sanal Risk:</b> %{risk_pct*100:.1f} (${base_target_risk_usd:,.2f}/1R)\n"
                 f"⏰ <b>Zaman:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                 f"🟢 <b>Aktif Evren ({len(active_symbols)}):</b>\n<code>{active_str}</code>\n\n"

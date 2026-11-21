@@ -326,7 +326,8 @@ class MacroGateAdapter:
         symbol: str,
         trade_direction: str,
         custom_payload: Optional[Dict[str, Any]] = None,
-        active_positions: Optional[List[Dict[str, Any]]] = None
+        active_positions: Optional[List[Dict[str, Any]]] = None,
+        allow_neutral: bool = False
     ) -> MacroGateEvaluation:
         """
         D1 Donchian kırılım sinyalini makro kapıdan geçirir.
@@ -362,8 +363,11 @@ class MacroGateAdapter:
         recommended_risk_mult = payload.get("recommended_risk_multiplier", 1.0)
         regime_state = payload.get("regime_state", {})
 
-        gates = payload.get("execution_bias_gates", {})
+        det_gates = payload.get("deterministic_execution_bias_gates", {})
+        gates = det_gates if det_gates else payload.get("execution_bias_gates", {})
+        conv_mults = payload.get("gate_conviction_multipliers", {})
         macro_bias = str(gates.get(macro_key, gates.get(clean_sym, "NEUTRAL_ALL"))).upper()
+        conv_mult = float(conv_mults.get(macro_key, conv_mults.get(clean_sym, 1.0)))
 
         # -------------------------------------------------------------------------
         # -1. KATMAN: PORTFÖY BETA KÜMELENME & KORELASYON KALKANI (EXPOSURE CAPS)
@@ -669,33 +673,49 @@ class MacroGateAdapter:
                 rationale=rationale
             )
 
-        # C) Nötr / Yönsüz Varlık Veto Kuralı
-        # Kullanıcı talebi: "yalnızca makro ekonomiyle doğru orantıda olan işlemleri versin, diğerlerini veto etsin"
+        # C) Nötr / Yönsüz Varlık Kuralı
         if macro_dir == "NEUTRAL":
-            veto_msg = (
-                f"🛑 VETO: {clean_sym} için makroekonomik yön nötr / yönsüzdür ({cross_reason}). Yalnızca makro ile doğru orantılı işlemlere izin verilir!"
-                if is_synthetic_cross
-                else f"🛑 VETO: {clean_sym} için makroekonomik yön nötr / yönsüzdür ({macro_bias}). Yalnızca makro ile doğru orantılı işlemlere izin verilir!"
-            )
-            return MacroGateEvaluation(
-                allowed=False,
-                action="VETO",
-                symbol=clean_sym,
-                mapped_key=macro_key,
-                direction=dir_clean,
-                macro_bias=macro_bias,
-                primary_regime=regime,
-                risk_multiplier=0.0,
-                capital_preservation=capital_preservation,
-                btc_decoupling=btc_decoupling,
-                status_message=veto_msg,
-                rationale=rationale
-            )
+            if not allow_neutral:
+                veto_msg = (
+                    f"🛑 VETO: {clean_sym} için makroekonomik yön nötr / yönsüzdür ({cross_reason}). Yalnızca makro ile doğru orantılı işlemlere izin verilir!"
+                    if is_synthetic_cross
+                    else f"🛑 VETO: {clean_sym} için makroekonomik yön nötr / yönsüzdür ({macro_bias}). Yalnızca makro ile doğru orantılı işlemlere izin verilir!"
+                )
+                return MacroGateEvaluation(
+                    allowed=False,
+                    action="VETO",
+                    symbol=clean_sym,
+                    mapped_key=macro_key,
+                    direction=dir_clean,
+                    macro_bias=macro_bias,
+                    primary_regime=regime,
+                    risk_multiplier=0.0,
+                    capital_preservation=capital_preservation,
+                    btc_decoupling=btc_decoupling,
+                    status_message=veto_msg,
+                    rationale=rationale
+                )
+            else:
+                neutral_mult = max(0.25, min(1.0, recommended_risk_mult * 0.75))
+                return MacroGateEvaluation(
+                    allowed=True,
+                    action="NEUTRAL_RANGE",
+                    symbol=clean_sym,
+                    mapped_key=macro_key,
+                    direction=dir_clean,
+                    macro_bias=macro_bias,
+                    primary_regime=regime,
+                    risk_multiplier=neutral_mult,
+                    capital_preservation=capital_preservation,
+                    btc_decoupling=btc_decoupling,
+                    status_message=f"⚖️ NÖTR ONAY: {clean_sym} makro nötr ({macro_bias}), D1 kırılım {neutral_mult:.2f}x temkinli riskle onaylandı.",
+                    rationale=rationale
+                )
 
         # -------------------------------------------------------------------------
         # 4. KATMAN: MAKRO ONAYLANDI (DİNAMİK RİSK ÇARPANLI DOĞRU ORANTILI GİRİŞ)
         # -------------------------------------------------------------------------
-        final_mult = max(0.10, min(1.0, recommended_risk_mult))
+        final_mult = max(0.10, min(1.25, recommended_risk_mult * conv_mult))
         status_msg = (
             f"🌟 ONAYLANDI: Sentetik Çapraz Makro Teyidi ({cross_reason}) -> {final_mult:.2f}x Risk Uygula"
             if is_synthetic_cross

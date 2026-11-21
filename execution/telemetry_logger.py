@@ -212,19 +212,31 @@ class TelemetryLogger:
             logger.warning(f"Telegram telemetry iletilemedi: {e}")
 
     def send_custom_message(self, html_text: str):
-        """Doğrudan formatlı HTML mesajı gönderir."""
+        """Do?rudan formatl? HTML mesaj? g?nderir (400 parse hatas?nda otomatik d?z metin fallback)."""
         if not self.telegram_token or not self.telegram_chat_id:
             return
+        import urllib.error, re
+        url = f"https://api.telegram.org/bot{self.telegram_token}/sendMessage"
+        payload = {"chat_id": self.telegram_chat_id, "text": html_text, "parse_mode": "HTML"}
         try:
-            url = f"https://api.telegram.org/bot{self.telegram_token}/sendMessage"
-            payload = {
-                "chat_id": self.telegram_chat_id,
-                "text": html_text,
-                "parse_mode": "HTML"
-            }
             data = json.dumps(payload).encode("utf-8")
             req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                pass
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                return
+        except urllib.error.HTTPError as he:
+            if he.code == 400:
+                logger.warning(f"Telegram HTML parse hatas? (400), d?z metin deneniyor: {he}")
+                try:
+                    plain = re.sub(r"<[^>]+>", "", html_text)
+                    payload["text"] = plain
+                    payload.pop("parse_mode", None)
+                    data = json.dumps(payload).encode("utf-8")
+                    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+                    with urllib.request.urlopen(req, timeout=8) as resp:
+                        return
+                except Exception as inner_e:
+                    logger.error(f"Telegram d?z metin yedek iletimi de ba?ar?s?z: {inner_e}")
+            else:
+                logger.warning(f"Telegram HTTP iletim hatas? ({he.code}): {he}")
         except Exception as e:
-            logger.warning(f"Telegram mesaj iletim hatası: {e}")
+            logger.warning(f"Telegram mesaj iletim hatas?: {e}")

@@ -46,18 +46,20 @@ class RotationalSelectionEngine:
     def __init__(self, config: dict):
         self.config = config
         rot_cfg = config.get("rotational_selection", {})
-        self.max_active_universe = rot_cfg.get("max_active_universe", 4)
-        self.admission_rank_threshold = rot_cfg.get("admission_rank_threshold", 4)
-        self.eviction_rank_threshold = rot_cfg.get("eviction_rank_threshold", 7)
+        self.max_active_universe = rot_cfg.get("max_active_universe", 8)
+        self.admission_rank_threshold = rot_cfg.get("admission_rank_threshold", 8)
+        self.eviction_rank_threshold = rot_cfg.get("eviction_rank_threshold", 10)
         
         evict_rules = rot_cfg.get("eviction_rules", {})
-        self.require_above_ema200 = evict_rules.get("require_above_ema200", True)
-        self.min_atr_pct = evict_rules.get("min_atr_pct", 0.80)  # %0.8
+        self.require_above_ema200 = evict_rules.get("require_above_ema200", False)
+        self.allow_bidirectional_trends = evict_rules.get("allow_bidirectional_trends", True)
+        self.min_atr_pct = evict_rules.get("min_atr_pct", 0.55)
         self.max_consecutive_losses = evict_rules.get("max_consecutive_losses", 2)
         self.quarantine_days = evict_rules.get("quarantine_days", 30)
 
         # Durum takibi
         self.active_universe: Set[str] = set()
+        self.active_regime_dir: Dict[str, str] = {}  # symbol -> "LONG" | "SHORT"
         self.quarantine_list: Dict[str, datetime] = {}  # symbol -> quarantine_until
         self.audit_log: List[AuditRecord] = []
         self.loss_history: Dict[str, List[datetime]] = {}  # symbol -> list of loss dates
@@ -79,6 +81,7 @@ class RotationalSelectionEngine:
             # Eğer aktif listedeyse derhal listeden at
             if symbol in self.active_universe:
                 self.active_universe.remove(symbol)
+                self.active_regime_dir.pop(symbol, None)
                 self.audit_log.append(AuditRecord(
                     date=loss_date.strftime("%Y-%m-%d"),
                     symbol=symbol,
@@ -99,7 +102,8 @@ class RotationalSelectionEngine:
     ) -> Tuple[Set[str], List[AuditRecord]]:
         """
         Haftalık rebalance fonksiyonu.
-        Tüm evreni puanlar, histerezis uygulayarak listeye alımları ve çıkarmaları belirler.
+        Tüm evreni puanlar (Yön-Bağımsız Trend Gücü: 200 EMA üstü Boğa RS, 200 EMA altı Ayı |RS|),
+        histerezis uygulayarak listeye alımları ve çıkarmaları belirler.
         """
         date_str = current_date.strftime("%Y-%m-%d")
         new_events: List[AuditRecord] = []
@@ -126,7 +130,6 @@ class RotationalSelectionEngine:
         candidate_scores = []
 
         for sym, df in symbol_data_map.items():
-            # Timezone uyumluluğu sağla
             target_dt = current_date
             if hasattr(df.index, "tz") and df.index.tz is not None:
                 if getattr(target_dt, "tzinfo", None) is None:
@@ -136,7 +139,6 @@ class RotationalSelectionEngine:
                     target_dt = pd.Timestamp(current_date).tz_localize(None)
 
             if target_dt not in df.index:
-                # O tarihte bar yoksa en yakın önceki barı bul
                 sub_df = df[df.index <= target_dt]
                 if sub_df.empty:
                     continue
@@ -158,36 +160,44 @@ class RotationalSelectionEngine:
             close_60_ago = float(df.iloc[bar_idx - 60]["close"])
             rs_score = ((close - close_60_ago) / close_60_ago) * 100.0
 
-            # Kriter kontrolleri
             is_above_ema200 = close >= ema200
+            regime_dir = "LONG" if is_above_ema200 else "SHORT"
+            # Yön-uyumlu momentum skoru: Boğada pozitif RS, Ayıda negatif RS'in mutlak gücü
+            if self.allow_bidirectional_trends and not self.require_above_ema200:
+                directional_strength = rs_score if is_above_ema200 else (-rs_score)
+                is_regime_aligned = directional_strength > -1.5
+            else:
+                directional_strength = rs_score
+                is_regime_aligned = is_above_ema200
+
             has_volatility = atr_pct >= self.min_atr_pct
             is_quarantined = sym in self.quarantine_list
 
             candidate_scores.append({
                 "symbol": sym,
                 "rs_score": rs_score,
+                "directional_strength": directional_strength,
+                "regime_dir": regime_dir,
                 "close": close,
                 "ema200": ema200,
                 "atr_pct": atr_pct,
                 "is_above_ema200": is_above_ema200,
+                "is_regime_aligned": is_regime_aligned,
                 "has_volatility": has_volatility,
                 "is_quarantined": is_quarantined
             })
 
-        # Sadece 200 EMA üstünde ve karantinada olmayanları geçerli kabul et
         valid_candidates = [
             c for c in candidate_scores 
-            if c["is_above_ema200"] and c["has_volatility"] and not c["is_quarantined"]
+            if c["is_regime_aligned"] and c["has_volatility"] and not c["is_quarantined"]
         ]
-        # RS skoruna göre büyükten küçüğe sırala
-        valid_candidates.sort(key=lambda x: x["rs_score"], reverse=True)
+        # Yön-uyumlu trend gücüne (directional_strength) göre büyükten küçüğe sırala
+        valid_candidates.sort(key=lambda x: x["directional_strength"], reverse=True)
 
-        # Sıralama haritası (Rank Map)
         rank_map = {c["symbol"]: idx + 1 for idx, c in enumerate(valid_candidates)}
         cand_data_map = {c["symbol"]: c for c in candidate_scores}
 
         # 3. LİSTEDEN ÇIKARMA (EVICTION) KONTROLÜ
-        # Şu an aktif listede olan varlıklar incelenir
         symbols_to_evict = []
         for active_sym in list(self.active_universe):
             c_info = cand_data_map.get(active_sym)
@@ -195,9 +205,10 @@ class RotationalSelectionEngine:
                 continue
 
             eviction_reason = None
+            prev_dir = self.active_regime_dir.get(active_sym, c_info["regime_dir"])
 
-            # Kural A: 200 EMA Kırıldı mı? (Trend Ölümü)
-            if not c_info["is_above_ema200"]:
+            # Kural A: 200 EMA Rejim Değişimi veya Trend Çöküşü
+            if not c_info["is_regime_aligned"] or (prev_dir != c_info["regime_dir"] and active_sym in open_positions):
                 eviction_reason = EvictionReason.EMA200_BREAKDOWN.value
             
             # Kural B: Karantinaya girdi mi?
@@ -208,7 +219,7 @@ class RotationalSelectionEngine:
             elif not c_info["has_volatility"]:
                 eviction_reason = EvictionReason.VOLATILITY_CHOP.value
 
-            # Kural D: Sıralama 7. sıranın altına düştü mü? (Histerezis Kuralı)
+            # Kural D: Sıralama eşik değerin altına düştü mü? (Histerezis Kuralı)
             else:
                 current_rank = rank_map.get(active_sym, 99)
                 if current_rank >= self.eviction_rank_threshold:
@@ -216,9 +227,12 @@ class RotationalSelectionEngine:
 
             if eviction_reason:
                 symbols_to_evict.append((active_sym, eviction_reason, c_info, rank_map.get(active_sym, 99)))
+            else:
+                self.active_regime_dir[active_sym] = c_info["regime_dir"]
 
         for sym, reason, c_info, rk in symbols_to_evict:
             self.active_universe.remove(sym)
+            self.active_regime_dir.pop(sym, None)
             record = AuditRecord(
                 date=date_str,
                 symbol=sym,
@@ -234,24 +248,23 @@ class RotationalSelectionEngine:
             new_events.append(record)
 
         # 4. LİSTEYE ALIM (ADMISSION) KONTROLÜ
-        # Top-4 adayları listeye dahil et
         for c in valid_candidates:
             sym = c["symbol"]
             rk = rank_map[sym]
 
-            # Eğer kontenjan dolduysa dur
             if len(self.active_universe) >= self.max_active_universe:
                 break
 
-            # Sadece Top-4'e girenler içeri alınır
             if rk <= self.admission_rank_threshold:
                 if sym not in self.active_universe:
                     self.active_universe.add(sym)
+                    self.active_regime_dir[sym] = c["regime_dir"]
+                    dir_badge = "BOĞA" if c["regime_dir"] == "LONG" else "AYI"
                     record = AuditRecord(
                         date=date_str,
                         symbol=sym,
                         action="ADMITTED",
-                        reason=f"Top-4 Göreceli Güç (RS #{rk} - Momentum %{c['rs_score']:.1f})",
+                        reason=f"Top-{self.admission_rank_threshold} Trend Gücü [{dir_badge}] (RS #{rk} - Momentum %{c['rs_score']:+.1f})",
                         rank=rk,
                         rs_score=round(c["rs_score"], 2),
                         current_price=round(c["close"], 4),

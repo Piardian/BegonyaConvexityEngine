@@ -7,7 +7,7 @@ cd /d "%~dp0"
 echo ============================================================================
 echo [%date% %time%] Bagimsiz Matematiksel Bot (7/24 Canli Daemon) Baslatiliyor...
 echo ============================================================================
-python execution\lifecycle_daemon.py --live --daemon --run-now
+python execution\lifecycle_daemon.py --shadow --daemon --run-now
 echo [%date% %time%] Surec beklenmedik sekilde durdu! 10 saniye icinde yeniden baslatiliyor...
 timeout /t 10 /nobreak >nul
 goto loop

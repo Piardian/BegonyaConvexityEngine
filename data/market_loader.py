@@ -62,12 +62,71 @@ class MarketLoader:
                 return False, f"INSUFFICIENT_DATA: Sıfır veya negatif fiyat ({col})"
         return True, "OK"
 
-    def load_symbol_data(self, symbol: str, period: str = "5y", force_refresh: bool = False) -> pd.DataFrame:
+    def _fetch_mt5_d1_bars(self, symbol: str, n_bars: int = 400) -> pd.DataFrame:
         """
-        yfinance üzerinden günlük (D1) barları çeker.
-        Akıllı Önbellek: Eğer cache dosyası bayatsa (son bar 2+ günden eskiyse) veya force_refresh=True ise tazeler.
-        Lookahead bias'ı önlemek için Donchian tepe/dipleri 1 bar kaydırılır (shift(1)).
+        MT5 terminali açıksa vadeli (futures) basis kaymasını önlemek için doğrudan
+        broker Spot CFD D1 mumlarını çeker (Tamamen salt-okunur / read-only).
         """
+        try:
+            import MetaTrader5 as mt5
+            from execution.symbol_mapper import SymbolMapper
+            if not mt5.initialize():
+                return pd.DataFrame()
+            mapper = SymbolMapper()
+            broker_sym = mapper.resolve(symbol)
+            if not broker_sym:
+                return pd.DataFrame()
+            rates = mt5.copy_rates_from_pos(broker_sym, mt5.TIMEFRAME_D1, 0, n_bars)
+            if rates is None or len(rates) < 210:
+                return pd.DataFrame()
+            df = pd.DataFrame(rates)
+            df["time"] = pd.to_datetime(df["time"], unit="s", utc=True)
+            df.set_index("time", inplace=True)
+            df.sort_index(inplace=True)
+            for col in ["open", "high", "low", "close"]:
+                df[col] = df[col].astype(float)
+            return df[["open", "high", "low", "close"]]
+        except Exception:
+            return pd.DataFrame()
+
+    def _compute_indicators(self, df: pd.DataFrame) -> pd.DataFrame:
+        high = df["high"]
+        low = df["low"]
+        close_prev = df["close"].shift(1)
+        tr = pd.concat([
+            high - low,
+            (high - close_prev).abs(),
+            (low - close_prev).abs()
+        ], axis=1).max(axis=1)
+        df["atr14"] = tr.rolling(window=14).mean()
+
+        # Donchian 20 Günlük Kanalı (Lookahead-Free: shift(1) ile dünün zirve ve dibi)
+        df["donchian_high_20"] = df["high"].rolling(window=20).max().shift(1)
+        df["donchian_low_20"] = df["low"].rolling(window=20).min().shift(1)
+
+        # 20 ve 200 Günlük EMA
+        df["ema20"] = df["close"].ewm(span=20, adjust=False).mean()
+        df["ema200"] = df["close"].ewm(span=200, adjust=False).mean()
+
+        df.dropna(subset=["atr14", "donchian_high_20", "donchian_low_20"], inplace=True)
+        return df
+
+    def load_symbol_data(
+        self,
+        symbol: str,
+        period: str = "5y",
+        force_refresh: bool = False,
+        prefer_mt5: bool = False
+    ) -> pd.DataFrame:
+        """
+        prefer_mt5=True (Canlı/Gölge Daemon) ise önce doğrudan MT5 Spot CFD D1 barlarını çeker,
+        MT5 kapalıysa veya 5 yıllık backtest (period='5y') koşuluyorsa akıllı önbellek / yfinance kullanır.
+        """
+        if prefer_mt5:
+            mt5_df = self._fetch_mt5_d1_bars(symbol, n_bars=400)
+            if not mt5_df.empty and len(mt5_df) >= 210:
+                return self._compute_indicators(mt5_df)
+
         ticker = TICKER_MAP.get(symbol.upper(), symbol)
         cache_file = self.cache_dir / f"{symbol.upper()}_1d.csv"
 
@@ -80,12 +139,11 @@ class MarketLoader:
                 if df.empty or len(df) < 500:
                     need_download = True
                 else:
-                    # Tarih tazelik kontrolü: Son bar bugünden 2+ gün eskiyse güncelle
                     last_date = df.index[-1]
                     now_utc = pd.Timestamp.now(tz="UTC")
-                    if last_date.tz is None:
-                        last_date = last_date.tz_localize("UTC")
-                    if (now_utc - last_date).days >= 2:
+                    if getattr(last_date, "tzinfo", None) is None:
+                        last_date = pd.Timestamp(last_date).tz_localize("UTC")
+                    if (now_utc - last_date).days >= 4:
                         need_download = True
             except Exception:
                 need_download = True
@@ -95,52 +153,33 @@ class MarketLoader:
 
         if need_download:
             try:
-                logger.info(f"📡 [{symbol}] Güncel D1 verisi çekiliyor ({ticker})...")
-                df = yf.download(ticker, period=period, interval="1d", progress=False)
-                if df.empty:
+                # 5 yıllık önbelleğin 1y çağrılarıyla ezilmesini önlemek için her zaman 5y indirilir
+                dl_period = "5y" if period in ("1y", "2y", "5y") else period
+                logger.info(f"📡 [{symbol}] Güncel D1 verisi çekiliyor ({ticker}, {dl_period})...")
+                dl_df = yf.download(ticker, period=dl_period, interval="1d", progress=False)
+                if not dl_df.empty:
+                    df = dl_df
+                    if isinstance(df.columns, pd.MultiIndex):
+                        df.columns = [c[0].lower() for c in df.columns]
+                    else:
+                        df.columns = [c.lower() for c in df.columns]
+
+                    if df.index.tz is None:
+                        df.index = df.index.tz_localize("UTC")
+                    else:
+                        df.index = df.index.tz_convert("UTC")
+
+                    df.sort_index(inplace=True)
+                    for col in ["open", "high", "low", "close"]:
+                        df[col] = df[col].astype(float)
+
+                    df.to_csv(cache_file)
+                elif df.empty:
                     logger.warning(f"⚠️ [{symbol}] Veri boş döndü.")
                     return pd.DataFrame()
-
-                if isinstance(df.columns, pd.MultiIndex):
-                    df.columns = [c[0].lower() for c in df.columns]
-                else:
-                    df.columns = [c.lower() for c in df.columns]
-
-                if df.index.tz is None:
-                    df.index = df.index.tz_localize("UTC")
-                else:
-                    df.index = df.index.tz_convert("UTC")
-
-                df.sort_index(inplace=True)
-                for col in ["open", "high", "low", "close"]:
-                    df[col] = df[col].astype(float)
-
-                df.to_csv(cache_file)
             except Exception as e:
                 logger.error(f"Veri çekme hatası ({symbol}): {e}")
-                return pd.DataFrame()
+                if df.empty:
+                    return pd.DataFrame()
 
-        # Göstergeleri hesapla
-        # 1. ATR(14)
-        high = df["high"]
-        low = df["low"]
-        close_prev = df["close"].shift(1)
-        tr = pd.concat([
-            high - low,
-            (high - close_prev).abs(),
-            (low - close_prev).abs()
-        ], axis=1).max(axis=1)
-        df["atr14"] = tr.rolling(window=14).mean()
-
-        # 2. Donchian 20 Günlük Kanalı (Lookahead-Free: shift(1) ile dünün zirve ve dibi)
-        df["donchian_high_20"] = df["high"].rolling(window=20).max().shift(1)
-        df["donchian_low_20"] = df["low"].rolling(window=20).min().shift(1)
-
-        # 3. 20 Günlük EMA (Kârı sürme / Trailing için)
-        df["ema20"] = df["close"].ewm(span=20, adjust=False).mean()
-
-        # 4. 200 Günlük EMA (Büyük rejim filtresi)
-        df["ema200"] = df["close"].ewm(span=200, adjust=False).mean()
-
-        df.dropna(subset=["atr14", "donchian_high_20", "donchian_low_20"], inplace=True)
-        return df
+        return self._compute_indicators(df)
