@@ -1,0 +1,13 @@
+{
+  "experiment_id": "CNV-OOS-2026-12-09",
+  "classification": "FRESH_OOS_GROSS_ONLY_ACTIVE",
+  "net_validation_status": "NET_VALIDATION_PENDING",
+  "preregistration_freeze_timestamp": "2026-12-08T20:57:30Z",
+  "oos_start_timestamp": "2026-12-09T00:00:00Z",
+  "last_runner_timestamp_utc": "2026-12-08T21:01:51Z",
+  "decisions_logged": 12,
+  "closed_trades": 0,
+  "sample_size_target": 364,
+  "sample_size_minimum_floor": 100,
+  "performance_verdict": "INSUFFICIENT_SAMPLE_SIZE"
+}

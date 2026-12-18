@@ -1,0 +1,98 @@
+[
+  {
+    "symbol": "EURUSD",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "GBPUSD",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "USDJPY",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "USDCHF",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "XAUUSD",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "CL_OIL",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "SILVER",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "NAS100",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "SP500",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "timestamp": "2026-12-09 00:00:00+00:00",
+    "symbol": "BTCUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-10 00:00:00+00:00",
+    "symbol": "BTCUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-11 00:00:00+00:00",
+    "symbol": "BTCUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-12 00:00:00+00:00",
+    "symbol": "BTCUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-09 00:00:00+00:00",
+    "symbol": "ETHUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-10 00:00:00+00:00",
+    "symbol": "ETHUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-11 00:00:00+00:00",
+    "symbol": "ETHUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-12 00:00:00+00:00",
+    "symbol": "ETHUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-09 00:00:00+00:00",
+    "symbol": "SOLUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-10 00:00:00+00:00",
+    "symbol": "SOLUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-11 00:00:00+00:00",
+    "symbol": "SOLUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-12 00:00:00+00:00",
+    "symbol": "SOLUSD",
+    "decision": "NO_SIGNAL"
+  }
+]

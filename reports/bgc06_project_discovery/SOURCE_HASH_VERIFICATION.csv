@@ -1,0 +1,5 @@
+artifact,path,verified,notes
+protocol,C:\Users\piard\Desktop\PositiveEdgeResearch\Phase2\BGC06_C2_FROZEN_PROTOCOL.md,true,Defines P2A-BGC06-C2-001 and C2_BGC06_VolExp105
+parameter_hash,C:\Users\piard\Desktop\PositiveEdgeResearch\Phase2\captures\PHASE3C_DIAGNOSTIC_20261208T151049Z\observer_metadata.json,true,Matches db3ff10bee1392aa
+recorder,C:\Users\piard\Desktop\PositiveEdgeResearch\Phase2\tools\bgc06_market_data_recorder.py,true,Market data recorder present
+execution,C:\Users\piard\Desktop\PositiveEdgeResearch\Phase2\tools\bgc06_execution.py,true,Execution module present

@@ -1,0 +1,50 @@
+[
+  {
+    "symbol": "EURUSD",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "GBPUSD",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "USDJPY",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "USDCHF",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "XAUUSD",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "CL_OIL",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "SILVER",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "NAS100",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "SP500",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "BTCUSD",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "ETHUSD",
+    "status": "NO_OOS_BARS_YET"
+  },
+  {
+    "symbol": "SOLUSD",
+    "status": "NO_OOS_BARS_YET"
+  }
+]

@@ -57,10 +57,17 @@ class SymbolMapper:
                 self.resolved_cache[generic_symbol] = cand
                 return cand
 
-        # 3. Son ek taraması (.pro, .raw, _i vb.)
+        # 3. Son ek taraması (.pro, .raw, _i, m, .c vb.)
+        # Sadece "GENERIC + kısa broker son eki" kabul edilir. Önceki geniş prefix taraması
+        # farklı enstrümanları (ör. petrol CFD yerine ETF/başka kontrat) eşleyebiliyordu.
         all_symbols = [s.name for s in mt5.symbols_get()] if mt5.symbols_get() else []
+        generic_upper = generic_symbol.upper()
         for s_name in all_symbols:
-            if s_name.upper().startswith(generic_symbol.upper()):
+            upper = s_name.upper()
+            if not upper.startswith(generic_upper):
+                continue
+            suffix = upper[len(generic_upper):]
+            if len(suffix) <= 4 and (suffix == "" or suffix[0] in "._-" or suffix in ("M", "C", "I", "PRO", "RAW", "ECN")):
                 self._ensure_selected(s_name)
                 self.resolved_cache[generic_symbol] = s_name
                 return s_name

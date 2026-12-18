@@ -1,0 +1,3 @@
+component,pid,status,notes
+legacy_lifecycle_daemon,6492,RUNNING_UNTOUCHED,Existing shadow daemon left untouched
+oos_supervisor_task,N/A,READY,Registered in Windows Task Scheduler as ConvexityOOS_20261209

@@ -25,23 +25,30 @@ def acquire(script):
         print("INSTANCE_ALREADY_RUNNING: " + str(target), flush=True)
         raise SystemExit(0)
     # Compatibility with workers started before this guard was deployed.
+    mod_name = target.stem.lower()
     for proc in psutil.process_iter(["pid", "name", "cmdline"]):
-        if proc.pid == os.getpid() or proc.info["name"].lower() not in ("python.exe", "pythonw.exe"):
+        pname = (proc.info.get("name") or "").lower()
+        if proc.pid == os.getpid() or pname not in ("python.exe", "pythonw.exe"):
             continue
         try:
-            args = proc.info["cmdline"] or []
-            cwd = Path(proc.cwd())
+            args = proc.info.get("cmdline") or []
+            if not any(mod_name in str(a).lower() for a in args[1:]):
+                continue
+            try:
+                cwd = Path(proc.cwd())
+            except psutil.AccessDenied:
+                cwd = None
             candidates = []
             for i, arg in enumerate(args[1:], 1):
                 if arg == "-m" and i + 1 < len(args):
-                    candidates.append(cwd / (args[i + 1].replace(".", "/") + ".py"))
+                    base = cwd or Path(".")
+                    candidates.append(base / (args[i + 1].replace(".", "/") + ".py"))
                 elif arg.lower().endswith(".py"):
-                    candidates.append(cwd / arg)
+                    p_arg = Path(arg)
+                    candidates.append(p_arg if (p_arg.is_absolute() or cwd is None) else (cwd / p_arg))
             if any(str(p.resolve()).lower() == key for p in candidates):
                 print("INSTANCE_ALREADY_RUNNING pid=" + str(proc.pid) + ": " + str(target), flush=True)
                 raise SystemExit(0)
-        except psutil.NoSuchProcess:
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
             continue
-        except psutil.AccessDenied as exc:
-            raise RuntimeError("Cannot verify existing Python process ownership") from exc
 

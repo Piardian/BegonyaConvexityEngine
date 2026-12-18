@@ -1,0 +1,2 @@
+{"timestamp_utc": "2026-12-08T20:57:30Z", "event": "PREREGISTRATION_FROZEN", "experiment_id": "CNV-OOS-2026-12-09"}
+{"timestamp_utc": "2026-12-08T21:01:51Z", "event": "OOS_RUNNER_LAUNCHED", "decisions_logged": 12, "closed_trades": 0, "status": "FRESH_OOS_GROSS_ONLY_ACTIVE"}

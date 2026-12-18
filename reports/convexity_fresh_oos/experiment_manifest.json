@@ -1,0 +1,54 @@
+{
+  "experiment_id": "CNV-OOS-2026-12-09",
+  "candidate_id": "D1_DONCHIAN20_EMA200_SCALING_OUT",
+  "source_hashes": {
+    "engine/trend_detector.py": "9315120082282360",
+    "data/market_loader.py": "93702f4706050187",
+    "analytics/causal_convexity_harness.py": "c6efea698535159e"
+  },
+  "parameter_hash": "19962c8f127328c4",
+  "execution_model_hash": "c6efea698535159e",
+  "dataset_hashes": {
+    "EURUSD_1d": "394db50443297bfd",
+    "GBPUSD_1d": "252ba3856012a51c",
+    "USDJPY_1d": "3f1daf869492f1d3",
+    "USDCHF_1d": "3f833d5e7aa13c77",
+    "XAUUSD_1d": "64369a772a36abc5",
+    "CL_OIL_1d": "00b5b5bad57a2c2d",
+    "SILVER_1d": "3fbdcfff48f6efb8",
+    "NAS100_1d": "4b8a8ed4e6cdd0b2",
+    "SP500_1d": "bf87191ee0c5240c",
+    "BTCUSD_1d": "14a8b6d96c44db76",
+    "ETHUSD_1d": "18f7f20e5cf48b98",
+    "SOLUSD_1d": "bef884e6115b8760"
+  },
+  "universe": [
+    "EURUSD", "GBPUSD", "USDJPY", "USDCHF",
+    "XAUUSD", "CL_OIL", "SILVER",
+    "NAS100", "SP500",
+    "BTCUSD", "ETHUSD", "SOLUSD"
+  ],
+  "timeframe": "1d",
+  "oos_start_timestamp": "2026-12-09T00:00:00Z",
+  "cost_assumptions": {
+    "status": "CONFIG_ASSUMPTION",
+    "primary_cost_r_per_trade": 0.05,
+    "stress_1_5x_cost_r_per_trade": 0.075
+  },
+  "sample_size": {
+    "minimum_floor": 100,
+    "power_80_target_delta_0_25r": 364,
+    "discovery_std_r": 1.7033
+  },
+  "statistical_methodology": {
+    "primary_metric": "Net Expectancy (R per closed trade)",
+    "bootstrap_resamples": 10000,
+    "ci_level": 0.95,
+    "clustering": ["symbol", "date"]
+  },
+  "exclusion_rules": [
+    "No parameter changes during OOS",
+    "No early stopping on positive interim results",
+    "No live order execution"
+  ]
+}

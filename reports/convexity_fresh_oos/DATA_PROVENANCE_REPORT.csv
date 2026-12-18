@@ -1,0 +1,13 @@
+symbol,timeframe,source,venue,first_timestamp,last_timestamp,rows,duplicate_bars,sha256_prefix
+EURUSD,1d,yfinance_cache,FX,2021-11-25,2026-11-25,1300,0,394db50443297bfd
+GBPUSD,1d,yfinance_cache,FX,2021-12-03,2026-12-03,1300,0,252ba3856012a51c
+USDJPY,1d,yfinance_cache,FX,2021-11-22,2026-11-20,1300,0,3f1daf869492f1d3
+USDCHF,1d,yfinance_cache,FX,2021-12-03,2026-12-03,1300,0,3f833d5e7aa13c77
+XAUUSD,1d,yfinance_cache,Metals,2021-11-22,2026-11-20,1258,0,64369a772a36abc5
+CL_OIL,1d,yfinance_cache,Energy,2021-12-08,2026-12-08,1257,0,00b5b5bad57a2c2d
+SILVER,1d,yfinance_cache,Metals,2021-11-22,2026-11-20,1257,0,3fbdcfff48f6efb8
+NAS100,1d,yfinance_cache,Index,2021-11-22,2026-11-20,1258,0,4b8a8ed4e6cdd0b2
+SP500,1d,yfinance_cache,Index,2021-11-22,2026-11-20,1258,0,bf87191ee0c5240c
+BTCUSD,1d,yfinance_cache,Crypto,2021-11-20,2026-11-20,1827,0,14a8b6d96c44db76
+ETHUSD,1d,yfinance_cache,Crypto,2021-11-20,2026-11-20,1827,0,18f7f20e5cf48b98
+SOLUSD,1d,yfinance_cache,Crypto,2021-11-20,2026-11-20,1827,0,bef884e6115b8760

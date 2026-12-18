@@ -1,0 +1,13 @@
+{
+  "readiness_classification": "READY_FOR_FRESH_INDEPENDENT_OOS",
+  "audit_timestamp_utc": "2026-12-08T20:57:30Z",
+  "external_ids_found_locally": false,
+  "local_registry_entries": 11,
+  "lookahead_bugs_identified_in_legacy": [
+    "Same-bar optimistic TP/trailing/SL ordering in engine/convexity_simulator.py",
+    "Intrabar curr_bar['atr14'] used for trailing stop on bar i",
+    "commission_spread_r_per_trade (0.05R) not deducted in legacy simulator"
+  ],
+  "causal_harness_verified": true,
+  "all_required_outputs_generated": true
+}

@@ -1,0 +1,13 @@
+{
+  "experiment_id": "CNV-OOS-2026-12-09",
+  "preregistration_freeze_timestamp": "2026-12-08T20:57:30Z",
+  "oos_start_timestamp": "2026-12-09T00:00:00Z",
+  "actual_capture_launch_timestamp": "2026-12-08T21:01:51Z",
+  "candidate_id": "D1_DONCHIAN20_EMA200_SCALING_OUT",
+  "candidate_provenance_status": "EXPLORATORY_CANDIDATE_WITH_UNRESOLVED_PRIOR_SELECTION_HISTORY",
+  "source_hash": "9315120082282360",
+  "parameter_hash": "19962c8f127328c4",
+  "execution_model_hash": "c6efea698535159e",
+  "cost_model_status": "NET_VALIDATION_PENDING",
+  "classification": "FRESH_OOS_GROSS_ONLY_ACTIVE"
+}

@@ -694,6 +694,7 @@ class TradeLifecycleManager:
                 f"🟢 <b>Aktif Evren ({len(active_symbols)}):</b>\n<code>{active_str}</code>\n\n"
                 f"🔴 <b>Kırmızı Kart / Pasif ({len(passive_reasons)}):</b>\n{passive_str}\n\n"
                 f"{sig_str}{radar_str}\n"
+                f"{self.telemetry.format_scorecard_html()}"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                 f"✅ <i>7/24 Kesintisiz Gölge Nöbet Aktif (Her gece 00:10 tarama + 60sn sanal bilet takip).</i>"
             )

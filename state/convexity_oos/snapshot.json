@@ -1,0 +1,12 @@
+{
+  "experiment_id": "CNV-OOS-2026-12-09",
+  "run_id": "run_001",
+  "recovery_generation": 10,
+  "last_committed_event_id": null,
+  "last_processed_candle_ts": null,
+  "active_shadow_trades": {},
+  "completed_trade_ids": [],
+  "data_gaps": [],
+  "status": "RUNNING",
+  "last_heartbeat_utc": "2026-12-18T11:43:22.059766+00:00"
+}

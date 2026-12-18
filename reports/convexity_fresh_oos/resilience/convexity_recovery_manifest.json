@@ -1,0 +1,15 @@
+{
+  "experiment_id": "CNV-OOS-2026-12-09",
+  "frozen_hashes": {
+    "analytics/causal_convexity_harness.py": "c6efea698535159e",
+    "engine/trend_detector.py": "9315120082282360",
+    "config/convexity_config.json": "19962c8f127328c4"
+  },
+  "recovery_files": [
+    "analytics/convexity_recovery_manager.py",
+    "analytics/convexity_supervisor.py",
+    "analytics/convexity_healthcheck.py",
+    "scripts/convexity_launcher.ps1",
+    "tests/test_convexity_recovery.py"
+  ]
+}

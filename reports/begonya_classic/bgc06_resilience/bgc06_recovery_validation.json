@@ -1,0 +1,7 @@
+{
+  "project": "begonya_classic_bgc06",
+  "candidate": "C2_BGC06_VolExp105",
+  "parameter_hash": "db3ff10bee1392aa",
+  "classification": "BLOCKED_STATE_RECOVERY",
+  "reason": "Project root, 26-instrument manifest, and Phase 2B/3/4 frozen sources not found on disk"
+}

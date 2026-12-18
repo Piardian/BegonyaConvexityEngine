@@ -4,9 +4,11 @@ import json
 import logging
 import urllib.request
 import urllib.parse
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, Any, Optional
+
+_TRT_TZ = timezone(timedelta(hours=3))
 
 # Windows UTF-8 desteği
 if hasattr(sys.stdout, "reconfigure"):
@@ -133,31 +135,29 @@ class TelemetryLogger:
             sym = d.get("symbol", "")
 
             is_shadow = d.get("is_shadow", False) or status == "SHADOW_FILLED"
-            shadow_tag = " │ 👻 GÖLGE İŞLEM" if is_shadow else ""
+            shadow_tag = " | GOLGE ISLEM" if is_shadow else ""
 
             # SADECE ve SADECE Gerçekten veya Gölgede İnfaz Edilen İşlemlerde Telegram Mesajı Gönder
             if status in ("FILLED", "SHADOW_FILLED"):
                 if is_shadow:
-                    icon = "👻"
-                    title_act = f"YENİ GÖLGE İŞLEM (SHADOW): {action} {sym}"
-                    footer = "🛡️ <i>The 5%ers gerçek hesabı koruma altında (Sanal takip devrede).</i>\n"
+                    title_act = f"YENI GOLGE ISLEM (SHADOW): {action} {sym}"
+                    footer = "<i>The 5%ers gercek hesabi koruma altinda (Sanal takip devrede).</i>\n"
                 else:
-                    icon = "🟢" if "BUY" in action.upper() or "LONG" in action.upper() else "🔴"
-                    title_act = f"YENİ İŞLEM AÇILDI: {action} {sym}"
+                    title_act = f"YENI ISLEM ACILDI: {action} {sym}"
                     footer = ""
 
                 msg = (
-                    f"🤖 <b>{self.header_title}{shadow_tag}</b>\n"
-                    f"━━━━━━━━━━━━━━━━━━━\n"
-                    f"{icon} <b>{title_act}</b>\n\n"
-                    f"🎫 <b>Bilet A (Hedefli):</b> {d.get('lot_a')} Lot ➔ TP: {d.get('tp_a'):.5f} (+2.0R)\n"
-                    f"🎫 <b>Bilet B (Koşucu):</b> {d.get('lot_b')} Lot ➔ TP: Sonsuz (2.5x ATR Trailing)\n"
-                    f"🛑 <b>Ortak Stop Loss:</b> {d.get('sl'):.5f}\n"
-                    f"🎯 <b>Giriş Fiyatı:</b> {d.get('avg_fill_price', 0):.5f}\n"
-                    f"⚡ <b>Slippage:</b> {d.get('slippage_pts', 0):+.2f} pts ({d.get('slippage_r', 0):+.3f}R)\n"
-                    f"📊 <b>Anlık Spread:</b> {d.get('spread', 0)} pts\n"
+                    f"<b>{self.header_title}{shadow_tag}</b>\n"
+                    f"-------------------\n"
+                    f"<b>{title_act}</b>\n\n"
+                    f"<b>Bilet A (Hedefli):</b> {d.get('lot_a')} Lot -> TP: {d.get('tp_a'):.5f} (+2.0R)\n"
+                    f"<b>Bilet B (Kosucu):</b> {d.get('lot_b')} Lot -> TP: Sonsuz (2.5x ATR Trailing)\n"
+                    f"<b>Ortak Stop Loss:</b> {d.get('sl'):.5f}\n"
+                    f"<b>Giris Fiyati:</b> {d.get('avg_fill_price', 0):.5f}\n"
+                    f"<b>Slippage:</b> {d.get('slippage_pts', 0):+.2f} pts ({d.get('slippage_r', 0):+.3f}R)\n"
+                    f"<b>Anlik Spread:</b> {d.get('spread', 0)} pts\n"
                     f"{footer}"
-                    f"⏰ <b>Zaman:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+                    f"<b>Zaman:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
                 )
             elif status in ("PARTIAL_OR_FAILED", "REJECTED_SPREAD", "REJECTED_PRICE_MISMATCH", "ERROR", "FAILED"):
                 # Açılmayan / reddedilen işlemler Telegram'a ATILMAZ (Kullanıcı bildirimi istemiyor).
@@ -167,49 +167,89 @@ class TelemetryLogger:
             # B) Trailing Stop Güncelleme Bildirimi
             elif action == "TRAILING_UPDATE":
                 msg = (
-                    f"🤖 <b>{self.header_title}{shadow_tag}</b>\n"
-                    f"━━━━━━━━━━━━━━━━━━━\n"
-                    f"🛡️ <b>TRAILING STOP GÜNCELLENDİ: {sym}</b>\n\n"
-                    f"🎫 <b>Bilet No:</b> #{d.get('ticket')}\n"
-                    f"📉 <b>Eski Stop:</b> {d.get('old_sl'):.5f}\n"
-                    f"📈 <b>Yeni Stop:</b> {d.get('new_sl'):.5f}\n"
-                    f"✅ <b>Kural:</b> 2.5x ATR Kâr Kilitleme\n"
-                    f"⏰ <b>Zaman:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+                    f"<b>{self.header_title}{shadow_tag}</b>\n"
+                    f"-------------------\n"
+                    f"<b>TRAILING STOP GUNCELLENDI: {sym}</b>\n\n"
+                    f"<b>Bilet No:</b> #{d.get('ticket')}\n"
+                    f"<b>Eski Stop:</b> {d.get('old_sl'):.5f}\n"
+                    f"<b>Yeni Stop:</b> {d.get('new_sl'):.5f}\n"
+                    f"<b>Kural:</b> 2.5x ATR Kar Kilitleme\n"
+                    f"<b>Zaman:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
                 )
 
             # C) Pozisyon Kapanış Bildirimi
             elif "CLOSE" in action.upper() or status == "CLOSED":
                 pnl_r = d.get("pnl_r", 0.0)
                 pnl_usd = d.get("pnl_usd", 0.0)
-                res_icon = "💰" if pnl_r > 0 else "🛑"
-                head_str = "GÖLGE İŞLEM KAPANDI" if is_shadow else "İŞLEM KAPANDI"
-                footer = "🛡️ <i>Sanal kâr/zarar kaydedildi (Gerçek bakiye etkilenmedi).</i>\n" if is_shadow else ""
+                head_str = "GOLGE ISLEM KAPANDI" if is_shadow else "ISLEM KAPANDI"
+                footer = "<i>Sanal kar/zarar kaydedildi (Gercek bakiye etkilenmedi).</i>\n" if is_shadow else ""
+                scorecard_block = self.format_scorecard_html()
                 msg = (
-                    f"🤖 <b>{self.header_title}{shadow_tag}</b>\n"
-                    f"━━━━━━━━━━━━━━━━━━━\n"
-                    f"{res_icon} <b>{head_str}: {sym}</b>\n\n"
-                    f"🎫 <b>Bilet:</b> #{d.get('ticket', 'N/A')}\n"
-                    f"📌 <b>Neden:</b> {d.get('reason', 'Kapanış')}\n"
-                    f"💵 <b>Net PnL (R):</b> {pnl_r:+.2f} R\n"
-                    f"💲 <b>Net PnL ($):</b> ${pnl_usd:+.2f}\n"
+                    f"<b>{self.header_title}{shadow_tag}</b>\n"
+                    f"-------------------\n"
+                    f"<b>{head_str}: {sym}</b>\n\n"
+                    f"<b>Bilet:</b> #{d.get('ticket', 'N/A')}\n"
+                    f"<b>Neden:</b> {d.get('reason', 'Kapanis')}\n"
+                    f"<b>Net PnL (R):</b> {pnl_r:+.2f} R\n"
+                    f"<b>Net PnL ($):</b> ${pnl_usd:+.2f}\n"
+                    f"{scorecard_block}"
                     f"{footer}"
-                    f"⏰ <b>Zaman:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+                    f"<b>Zaman:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
                 )
 
             # D) Diğer Durumlar (Red, Hata vb.)
             else:
                 msg = (
-                    f"🤖 <b>{self.header_title}{shadow_tag}</b>\n"
-                    f"━━━━━━━━━━━━━━━━━━━\n"
-                    f"⚠️ <b>DURUM: {status}</b>\n"
-                    f"<b>Varlık:</b> {sym}\n"
-                    f"<b>Açıklama:</b> {d.get('reason', 'Detay yok')}\n"
-                    f"⏰ <b>Zaman:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+                    f"<b>{self.header_title}{shadow_tag}</b>\n"
+                    f"-------------------\n"
+                    f"<b>DURUM: {status}</b>\n"
+                    f"<b>Varlik:</b> {sym}\n"
+                    f"<b>Aciklama:</b> {d.get('reason', 'Detay yok')}\n"
+                    f"<b>Zaman:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
                 )
 
             self.send_custom_message(msg)
         except Exception as e:
             logger.warning(f"Telegram telemetry iletilemedi: {e}")
+
+    def format_scorecard_html(self, target_month: Optional[str] = None) -> str:
+        """Compute monthly (reset 1st of month in TRT) and all-time Convexity scorecard."""
+        if target_month is None:
+            target_month = datetime.now(_TRT_TZ).strftime("%Y-%m")
+        outcomes_file = self.log_dir / "benchmark_trade_outcomes.jsonl"
+        events = []
+        if outcomes_file.exists():
+            try:
+                for ln in outcomes_file.read_text(encoding="utf-8").splitlines():
+                    if ln.strip():
+                        events.append(json.loads(ln))
+            except Exception:
+                events = []
+
+        def _agg(rows):
+            tp = sum(1 for r in rows if float(r.get("pnl_r", 0.0) or 0.0) > 0)
+            sl = sum(1 for r in rows if float(r.get("pnl_r", 0.0) or 0.0) < 0)
+            be = len(rows) - tp - sl
+            tot = len(rows)
+            wr = round((tp / tot * 100.0), 1) if tot > 0 else 0.0
+            nr = round(sum(float(r.get("pnl_r", 0.0) or 0.0) for r in rows), 2)
+            nu = round(sum(float(r.get("pnl_usd", 0.0) or 0.0) for r in rows), 2)
+            return {"tp": tp, "sl": sl, "be": be, "total": tot, "wr": wr, "net_r": nr, "net_usd": nu}
+
+        month_rows = [
+            e for e in events
+            if str(e.get("close_time") or "").startswith(target_month)
+        ]
+        m = _agg(month_rows)
+        a = _agg(events)
+        return (
+            f"\n<b>AYLIK KARNE ({target_month} | Ayin 1'inden Bugune):</b>\n"
+            f"- {m['tp']} TP / {m['sl']} SL / {m['be']} BE (%{m['wr']:.1f} | {m['total']} islem)\n"
+            f"- <b>Aylik Net:</b> {m['net_r']:+.2f} R (${m['net_usd']:+.2f})\n"
+            f"<b>GENEL TOPLAM (Tum Zamanlar):</b>\n"
+            f"- {a['tp']} TP / {a['sl']} SL / {a['be']} BE (%{a['wr']:.1f} | {a['total']} islem)\n"
+            f"- <b>Genel Net:</b> {a['net_r']:+.2f} R (${a['net_usd']:+.2f})\n"
+        )
 
     def send_custom_message(self, html_text: str):
         """Do?rudan formatl? HTML mesaj? g?nderir (400 parse hatas?nda otomatik d?z metin fallback)."""

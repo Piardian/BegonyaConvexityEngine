@@ -1,0 +1,10 @@
+{
+  "project": "begonya_convexity_engine",
+  "experiment_id": "CNV-OOS-2026-12-09",
+  "classification": "RESILIENT_GROSS_ONLY_COLLECTION_READY",
+  "pytest_passed": 5,
+  "pytest_failed": 0,
+  "scheduled_task_name": "ConvexityOOS_20261209",
+  "scheduled_task_state": "Ready",
+  "physical_reboot_tested": false
+}

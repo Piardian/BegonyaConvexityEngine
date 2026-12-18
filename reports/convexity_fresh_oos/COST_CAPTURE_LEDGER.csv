@@ -1,0 +1,8 @@
+component,category,value,notes
+spread,Assumed,0.05R_combined,Combined in commission_spread_r_per_trade
+commission,Assumed,0.05R_combined,Combined in commission_spread_r_per_trade
+slippage,Documented,config_slippage_pips,Defined per symbol in convexity_config.json but not converted to R
+funding_swap,Missing,0.0,Not modeled in backtest or runner
+contract_multiplier,Missing,1.0,Price-normalized R only
+tick_size,Missing,0.0,Not modeled in D1 OHLC runner
+currency_conversion,Missing,1.0,Price-normalized R only

@@ -1,0 +1,4 @@
+candidate_path,role,contains_c2_bgc06,contains_db3ff10bee1392aa,notes
+C:\Users\piard\Desktop\PositiveEdgeResearch\Phase2,CANONICAL_PHASE2_3_4_ROOT,true,true,Contains BGC06_C2_FROZEN_PROTOCOL.md, tools/, captures/, snapshots/
+C:\Users\piard\Desktop\PragmaProject,UPSTREAM_EVOLUTION_LAB,true,false,Contains evolution_lab/run_phase2g_bgc06_validation.py
+C:\Users\piard\Documents\Codex\2026-12-07\sen-bu-g-revde-k-demli\work,PARITY_VERIFICATION_WORK,false,false,Contains run_bgc06_c2_vol_parity.py and test_bgc06_*.py

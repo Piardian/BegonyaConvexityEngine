@@ -1,0 +1,366 @@
+[
+  {
+    "timestamp": "2026-12-09 00:00:00+00:00",
+    "symbol": "EURUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-10 00:00:00+00:00",
+    "symbol": "EURUSD",
+    "decision": "SIGNAL_SHORT",
+    "entry_price": 1.0791561603546143,
+    "initial_sl": 1.0889629806791032
+  },
+  {
+    "timestamp": "2026-12-11 00:00:00+00:00",
+    "symbol": "EURUSD",
+    "decision": "SIGNAL_SHORT",
+    "entry_price": 1.0767276287078857,
+    "initial_sl": 1.0872642014707838
+  },
+  {
+    "timestamp": "2026-12-14 00:00:00+00:00",
+    "symbol": "EURUSD",
+    "decision": "SIGNAL_SHORT",
+    "entry_price": 1.076484203338623,
+    "initial_sl": 1.0870810747146606
+  },
+  {
+    "timestamp": "2026-12-15 00:00:00+00:00",
+    "symbol": "EURUSD",
+    "decision": "SIGNAL_SHORT",
+    "entry_price": 1.0739868879318237,
+    "initial_sl": 1.0842681910310472
+  },
+  {
+    "timestamp": "2026-12-09 00:00:00+00:00",
+    "symbol": "GBPUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-10 00:00:00+00:00",
+    "symbol": "GBPUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-11 00:00:00+00:00",
+    "symbol": "GBPUSD",
+    "decision": "SIGNAL_SHORT",
+    "entry_price": 1.2912555932998657,
+    "initial_sl": 1.3020231553486414
+  },
+  {
+    "timestamp": "2026-12-14 00:00:00+00:00",
+    "symbol": "GBPUSD",
+    "decision": "SIGNAL_SHORT",
+    "entry_price": 1.289723515510559,
+    "initial_sl": 1.3007394117968423
+  },
+  {
+    "timestamp": "2026-12-15 00:00:00+00:00",
+    "symbol": "GBPUSD",
+    "decision": "SIGNAL_SHORT",
+    "entry_price": 1.2850828170776367,
+    "initial_sl": 1.2959088257380895
+  },
+  {
+    "timestamp": "2026-12-09 00:00:00+00:00",
+    "symbol": "USDJPY",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-10 00:00:00+00:00",
+    "symbol": "USDJPY",
+    "decision": "SIGNAL_LONG",
+    "entry_price": 161.4600067138672,
+    "initial_sl": 160.18746621268136
+  },
+  {
+    "timestamp": "2026-12-11 00:00:00+00:00",
+    "symbol": "USDJPY",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-14 00:00:00+00:00",
+    "symbol": "USDJPY",
+    "decision": "SIGNAL_LONG",
+    "entry_price": 161.71600341796875,
+    "initial_sl": 160.49489103044783
+  },
+  {
+    "timestamp": "2026-12-15 00:00:00+00:00",
+    "symbol": "USDJPY",
+    "decision": "SIGNAL_LONG",
+    "entry_price": 161.9759979248047,
+    "initial_sl": 160.77288545880998
+  },
+  {
+    "timestamp": "2026-12-09 00:00:00+00:00",
+    "symbol": "USDCHF",
+    "decision": "SIGNAL_LONG",
+    "entry_price": 0.8562700152397156,
+    "initial_sl": 0.8457743142332349
+  },
+  {
+    "timestamp": "2026-12-10 00:00:00+00:00",
+    "symbol": "USDCHF",
+    "decision": "SIGNAL_LONG",
+    "entry_price": 0.8563299775123596,
+    "initial_sl": 0.8457207041127341
+  },
+  {
+    "timestamp": "2026-12-11 00:00:00+00:00",
+    "symbol": "USDCHF",
+    "decision": "SIGNAL_LONG",
+    "entry_price": 0.8647800087928772,
+    "initial_sl": 0.85346648309912
+  },
+  {
+    "timestamp": "2026-12-14 00:00:00+00:00",
+    "symbol": "USDCHF",
+    "decision": "SIGNAL_LONG",
+    "entry_price": 0.8653200268745422,
+    "initial_sl": 0.8535050685916629
+  },
+  {
+    "timestamp": "2026-12-15 00:00:00+00:00",
+    "symbol": "USDCHF",
+    "decision": "SIGNAL_LONG",
+    "entry_price": 0.8680199980735779,
+    "initial_sl": 0.8564718237945012
+  },
+  {
+    "timestamp": "2026-12-09 00:00:00+00:00",
+    "symbol": "XAUUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-10 00:00:00+00:00",
+    "symbol": "XAUUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-11 00:00:00+00:00",
+    "symbol": "XAUUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-14 00:00:00+00:00",
+    "symbol": "XAUUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-15 00:00:00+00:00",
+    "symbol": "XAUUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-09 00:00:00+00:00",
+    "symbol": "CL_OIL",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-10 00:00:00+00:00",
+    "symbol": "CL_OIL",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-11 00:00:00+00:00",
+    "symbol": "CL_OIL",
+    "decision": "SIGNAL_SHORT",
+    "entry_price": 79.06999969482422,
+    "initial_sl": 83.68892669677734
+  },
+  {
+    "timestamp": "2026-12-14 00:00:00+00:00",
+    "symbol": "CL_OIL",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-15 00:00:00+00:00",
+    "symbol": "CL_OIL",
+    "decision": "SIGNAL_SHORT",
+    "entry_price": 75.68000030517578,
+    "initial_sl": 80.40714263916016
+  },
+  {
+    "timestamp": "2026-12-09 00:00:00+00:00",
+    "symbol": "SILVER",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-10 00:00:00+00:00",
+    "symbol": "SILVER",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-11 00:00:00+00:00",
+    "symbol": "SILVER",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-14 00:00:00+00:00",
+    "symbol": "SILVER",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-15 00:00:00+00:00",
+    "symbol": "SILVER",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-09 00:00:00+00:00",
+    "symbol": "NAS100",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-10 00:00:00+00:00",
+    "symbol": "NAS100",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-11 00:00:00+00:00",
+    "symbol": "NAS100",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-14 00:00:00+00:00",
+    "symbol": "NAS100",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-15 00:00:00+00:00",
+    "symbol": "NAS100",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-09 00:00:00+00:00",
+    "symbol": "SP500",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-10 00:00:00+00:00",
+    "symbol": "SP500",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-11 00:00:00+00:00",
+    "symbol": "SP500",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-14 00:00:00+00:00",
+    "symbol": "SP500",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-15 00:00:00+00:00",
+    "symbol": "SP500",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-09 00:00:00+00:00",
+    "symbol": "BTCUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-10 00:00:00+00:00",
+    "symbol": "BTCUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-11 00:00:00+00:00",
+    "symbol": "BTCUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-12 00:00:00+00:00",
+    "symbol": "BTCUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-13 00:00:00+00:00",
+    "symbol": "BTCUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-14 00:00:00+00:00",
+    "symbol": "BTCUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-15 00:00:00+00:00",
+    "symbol": "BTCUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-09 00:00:00+00:00",
+    "symbol": "ETHUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-10 00:00:00+00:00",
+    "symbol": "ETHUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-11 00:00:00+00:00",
+    "symbol": "ETHUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-12 00:00:00+00:00",
+    "symbol": "ETHUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-13 00:00:00+00:00",
+    "symbol": "ETHUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-14 00:00:00+00:00",
+    "symbol": "ETHUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-15 00:00:00+00:00",
+    "symbol": "ETHUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-09 00:00:00+00:00",
+    "symbol": "SOLUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-10 00:00:00+00:00",
+    "symbol": "SOLUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-11 00:00:00+00:00",
+    "symbol": "SOLUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-12 00:00:00+00:00",
+    "symbol": "SOLUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-13 00:00:00+00:00",
+    "symbol": "SOLUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-14 00:00:00+00:00",
+    "symbol": "SOLUSD",
+    "decision": "NO_SIGNAL"
+  },
+  {
+    "timestamp": "2026-12-15 00:00:00+00:00",
+    "symbol": "SOLUSD",
+    "decision": "NO_SIGNAL"
+  }
+]
